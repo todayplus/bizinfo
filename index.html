@@ -215,6 +215,61 @@ const saveCfg=()=>{localStorage.setItem("bizinfo-cfg",JSON.stringify(CFG));
 const saveDetail=()=>{try{localStorage.setItem("bizinfo-detail",JSON.stringify(DETAIL))}catch(e){DETAIL={};}};
 const api=p=>CFG.worker.replace(/\/+$/,"")+p;
 
+/* 워커 요청 공통 함수 — 일시 실패는 자동 재시도, 실패 원인은 사람이 읽을 수 있게 정리
+   tries   : 총 시도 횟수(기본 3 = 최초 1회 + 재시도 2회)
+   wait    : 재시도 간격(ms) — 2초, 4초 순으로 늘어남
+   timeout : 1회 요청 제한 시간(ms)
+   onRetry : (다음 시도 번호, 총 횟수, 직전 오류) → 버튼 문구 갱신 등에 사용 */
+const sleep=ms=>new Promise(res=>setTimeout(res,ms));
+function errText(e){return (e&&e.message)||String(e)}
+async function getJSON(url,init,opt){
+ const o=Object.assign({tries:3,wait:2000,timeout:40000,onRetry:null},opt||{});
+ let last,used=0;
+ for(let n=1;n<=o.tries;n++){
+  used=n;
+  const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),o.timeout);
+  let retry=true;
+  try{
+   let r;
+   try{r=await fetch(url,Object.assign({},init,{signal:ac.signal}))}
+   catch(e){
+    throw new Error(e.name==="AbortError"
+     ?`응답 시간 초과(${Math.round(o.timeout/1000)}초) — 워커가 기업마당 응답을 기다리다 멈춘 것으로 보입니다`
+     :"네트워크 연결 실패 — 워커 주소 오타, 인터넷 연결, 또는 브라우저 차단(CORS)을 확인하세요 ("+errText(e)+")");
+   }
+   const txt=await r.text();
+   let j=null;try{j=JSON.parse(txt)}catch(_){}
+   if(!j){
+    const t=(txt.match(/<title[^>]*>([^<]*)<\/title>/i)||[])[1];
+    if(r.status>=400&&r.status<500&&r.status!==408&&r.status!==429)retry=false;
+    throw new Error(`HTTP ${r.status} · JSON이 아닌 응답`+(t?` (“${t.trim()}”)`:txt?` (${txt.trim().slice(0,80)})`:" (빈 응답)")
+     +(r.status===404?" — 워커 주소나 경로가 맞는지 확인하세요":""));
+   }
+   if(!r.ok||j.error){
+    if(r.status>=400&&r.status<500&&r.status!==408&&r.status!==429)retry=false;
+    const why=[j.error,j.detail,j.message,j.reason].filter(Boolean).map(String).join(" · ");
+    const up=(String(j.detail||"").match(/^(\d{3})\b/)||[])[1];   // 워커가 기업마당에서 받은 상태코드
+    const UP={"403":"기업마당이 워커 요청을 거부(403) — 해외·클라우드 IP 차단 가능성",
+     "429":"기업마당 요청 한도 초과(429) — 잠시 후 다시 시도",
+     "500":"기업마당 서버 내부 오류(500)","502":"기업마당 서버 게이트웨이 오류(502)","503":"기업마당 서버 일시 중단(503)",
+     "504":"기업마당 서버 응답 시간 초과(504)",
+     "520":"기업마당 서버가 비정상 응답(520)","521":"기업마당 서버가 접속을 거부(521)",
+     "522":"기업마당 서버가 Cloudflare 워커의 접속에 응답하지 않음(522 연결 시간 초과) — 기업마당 일시 장애 또는 해외·클라우드 IP 차단",
+     "523":"기업마당 서버에 도달할 수 없음(523)","524":"기업마당 서버 응답 지연(524)"};
+    throw new Error(`HTTP ${r.status}`+(why?` · 워커 응답: ${why}`:"")
+     +(up&&UP[up]?" — "+UP[up]:(r.status>=500||j.error==="failed"?" — 워커가 기업마당에서 데이터를 받지 못했습니다(기업마당 응답 지연·차단 가능성)":"")));
+   }
+   return j;
+  }catch(e){
+   last=e;
+   if(!retry||n>=o.tries)break;
+   if(o.onRetry)o.onRetry(n+1,o.tries,e);
+   await sleep(o.wait*n);
+  }finally{clearTimeout(tm)}
+ }
+ const err=new Error(errText(last));err.tries=used;throw err;
+}
+
 /* 저장된 갱신본이 내장 스냅샷보다 새로우면 그것으로 시작 */
 (function restore(){
  try{
@@ -243,10 +298,9 @@ async function sync(manual){
  if(!CFG.worker){if(manual)openSync();return}
  const btn=$("#bSync");btn.textContent="갱신 중…";btn.disabled=true;
  try{
-  const r=await fetch(api("/bizinfo/list?stt=open"),{cache:"no-store"});
-  if(!r.ok)throw new Error("HTTP "+r.status);
-  const j=await r.json();
-  if(!j.items||!j.items.length)throw new Error(j.error||"수신 0건");
+  const j=await getJSON(api("/bizinfo/list?stt=open"),{cache:"no-store"},
+   {onRetry:(n,t)=>{btn.textContent=`재시도 ${n-1}/${t-1}…`}});
+  if(!j.items||!j.items.length)throw new Error("수신 0건 — 엑셀 컬럼 구성이 바뀌었을 수 있습니다");
   const before=new Set(DATA.map(d=>d.id));
   const items=relabel(j.items);
   NEWIDS=new Set(items.filter(d=>!before.has(d.id)).map(d=>d.id));
@@ -258,7 +312,7 @@ async function sync(manual){
   saveCfg();buildFilters();render();
   banner(`갱신 완료 — 공고 ${DATA.length.toLocaleString()}건 (신규 ${NEWIDS.size}건, 내려간 공고 ${gone}건)`);
  }catch(e){
-  banner("갱신 실패: "+(e.message||e)+" — 워커 주소를 확인하세요. 화면은 기존 데이터로 계속 동작합니다.","err");
+  banner("갱신 실패"+(e.tries>1?`(${e.tries}회 시도)`:"")+": "+errText(e)+" — 화면은 기존 데이터로 계속 동작합니다. 잠시 후 ⚙ 자동갱신에서 다시 시도하세요.","err");
  }finally{btn.textContent="⚙ 자동갱신";btn.disabled=false;syncLine()}
 }
 
@@ -266,13 +320,11 @@ async function sync(manual){
 async function loadDetail(id){
  if(!CFG.worker)return;
  try{
-  const r=await fetch(api("/bizinfo/detail?id="+encodeURIComponent(id)));
-  if(!r.ok)throw new Error("HTTP "+r.status);
-  const j=await r.json();
+  const j=await getJSON(api("/bizinfo/detail?id="+encodeURIComponent(id)),{},{tries:2});
   DETAIL[id]={...j,loaded:1};saveDetail();
   if(bd.classList.contains("on"))openDetail(id);
  }catch(e){
-  const p=bd.querySelector("#dLoad");if(p)p.textContent="상세를 불러오지 못했습니다. 공고 원문에서 확인하세요.";
+  const p=bd.querySelector("#dLoad");if(p)p.textContent="상세를 불러오지 못했습니다("+errText(e)+"). 공고 원문에서 확인하세요.";
  }
 }
 
@@ -300,10 +352,10 @@ function openSync(){
  $("#wkTest").onclick=async()=>{
   const u=$("#wk").value.trim();if(!u)return banner("워커 주소를 입력하세요.","err");
   const b=$("#wkTest");b.textContent="확인 중…";
-  try{const r=await fetch(u.replace(/\/+$/,"")+"/bizinfo/list?stt=open&limit=1");
-   const j=await r.json();
-   banner(r.ok&&j.count!=null?`연결 정상 — 워커 응답 확인(${j.count}건 수신 테스트)`:"응답이 올바르지 않습니다: "+(j.error||r.status),r.ok&&j.count!=null?"ok":"err");
-  }catch(e){banner("연결 실패: "+(e.message||e),"err")}finally{b.textContent="연결 확인"}
+  try{const j=await getJSON(u.replace(/\/+$/,"")+"/bizinfo/list?stt=open&limit=1",{cache:"no-store"},
+    {onRetry:(n,t)=>{b.textContent=`재시도 ${n-1}/${t-1}…`}});
+   banner(j.count!=null?`연결 정상 — 워커 응답 확인(${j.count}건 수신 테스트)`:"응답이 올바르지 않습니다: count 항목이 없습니다 — bizinfo용 워커 주소가 맞는지 확인하세요",j.count!=null?"ok":"err");
+  }catch(e){banner("연결 실패"+(e.tries>1?`(${e.tries}회 시도)`:"")+": "+errText(e),"err")}finally{b.textContent="연결 확인"}
  };
 }
 buildFilters();
