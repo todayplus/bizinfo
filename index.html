@@ -38,6 +38,19 @@ h1{font-size:20px;font-weight:800;letter-spacing:-.4px}
 .chip.on{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600}
 .chip small{opacity:.6;margin-left:3px;font-size:11px}
 .chip.on small{opacity:.85}
+.chip.zero{opacity:.4}
+.natl{display:none;align-items:center;gap:5px;font-size:12.5px;color:var(--mut);cursor:pointer;margin:2px 0 0 102px;flex-basis:100%}
+.natl.on{display:flex}
+.natl small{font-size:11px;opacity:.75}
+.summ{font-size:13.5px;line-height:1.65;margin:16px 0 0;padding:11px 14px;background:var(--pri-soft);border-radius:11px;color:var(--tx)}
+.summ b{color:var(--pri);font-weight:800}
+.summ .w{color:var(--warn)}
+.stat{position:relative}
+.stat .dl2{display:inline-block;font-size:11px;font-weight:700;margin-left:6px;letter-spacing:0}
+.stat .up{color:var(--ok)}.stat .dn{color:var(--mut)}
+.stat[data-tip]:hover::after{content:attr(data-tip);position:absolute;left:8px;top:calc(100% + 6px);z-index:20;
+ background:#1b232b;color:#fff;font-size:11.5px;line-height:1.5;padding:7px 9px;border-radius:7px;white-space:pre-line;
+ width:max-content;max-width:260px;box-shadow:0 4px 14px rgba(0,0,0,.2);pointer-events:none}
 .tools{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:13px 0 9px}
 input[type=search],select{font:inherit;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:9px;padding:9px 11px;font-size:13.5px}
 input[type=search]{flex:1;min-width:210px}
@@ -101,7 +114,7 @@ html[data-theme=dark] .nb.err{background:#3b1f22}
 .new{font-size:10.5px;font-weight:800;background:var(--warn);color:#fff;border-radius:4px;padding:2px 5px;margin-left:5px;vertical-align:2px}
 footer{padding:20px 0 38px;font-size:11.5px;color:var(--mut);text-align:center;line-height:1.7}
 @media(max-width:700px){
- .rlab{flex-basis:100%;padding-top:0}.stat b{font-size:18px}
+ .rlab{flex-basis:100%;padding-top:0}.stat b{font-size:18px}.natl{margin-left:0}
  .it{padding-right:0}.dd{position:static;display:inline-block;margin-bottom:5px}
  .star{top:8px;right:8px}.modal{padding:15px}.dl{grid-template-columns:84px 1fr}
 }
@@ -121,6 +134,7 @@ footer{padding:20px 0 38px;font-size:11.5px;color:var(--mut);text-align:center;l
 </div></div></header>
 <main class="wrap">
 <div id="syncBox"></div>
+<p class="summ" id="summ"></p>
 <div class="stats" id="stats"></div>
 <div class="panel" id="filters"></div>
 <div class="tools">
@@ -177,7 +191,7 @@ const cntBy=(k,v)=>DATA.filter(d=>k==="field"?d.field===v:k==="gov"?d.gov===v:k=
 const depts=()=>uniq(DATA.map(d=>d.dept).filter(Boolean)).sort((a,b)=>cntBy("dept",b)-cntBy("dept",a)).slice(0,24);
 
 const LS="bizinfo-";
-let S={field:[],region:[],gov:[],dept:[],due:[],q:"",sort:"end",fav:false,page:1};
+let S={field:[],region:[],gov:[],dept:[],due:[],q:"",sort:"end",fav:false,natl:true,page:1};
 let FAV=new Set(JSON.parse(localStorage.getItem(LS+"fav")||"[]"));
 let MEMO=JSON.parse(localStorage.getItem(LS+"memo")||"{}");
 try{const s=JSON.parse(localStorage.getItem(LS+"state")||"null");if(s)S={...S,...s,page:1}}catch(e){}
@@ -201,7 +215,8 @@ function buildFilters(){
   `<div class="row"><div class="rlab">${lab}</div><div class="chips" data-k="${k}">
    <button class="chip" data-v="">전체</button>
    ${opts.map(v=>`<button class="chip" data-v="${esc(v)}">${esc(k==="due"?dueLabel(v):v)}${k!=="due"?`<small>${c(v)}</small>`:""}</button>`).join("")}
-  </div></div>`).join("");
+  </div>${k==="region"?`<label class="natl" id="natlBox"><input type="checkbox" id="natl"> 전국사업 포함 — 지역 지정이 없는 중앙부처 공고도 함께 보기 <small id="natlN"></small></label>`:""}</div>`).join("");
+ const nb=$("#natl");if(nb)nb.onchange=e=>{S.natl=e.target.checked;S.page=1;render()};
 }
 /* ===================== 자동 갱신 (Cloudflare Worker) ===================== */
 /* CFG.worker   : 워커 주소 (예: https://bizinfo-feed.내계정.workers.dev)
@@ -270,12 +285,28 @@ async function getJSON(url,init,opt){
  const err=new Error(errText(last));err.tries=used;throw err;
 }
 
+/* 워커 목록에는 사업개요·신청방법·문의처·태그가 없습니다.
+   같은 공고가 내장 스냅샷에 있으면 그 값을 이어 붙여 갱신 후에도 개요·태그 검색이 되게 합니다. */
+const BASEMAP=new Map(BASE.map(d=>[d.id,d]));
+const FILL=["summary","method","contact","applyUrl","tags"];
+function fillFromBase(arr){
+ arr.forEach(d=>{const b=BASEMAP.get(d.id);if(!b)return;
+  FILL.forEach(k=>{const v=d[k];if(v==null||v===""||(Array.isArray(v)&&!v.length))d[k]=b[k]})});
+ return arr;
+}
+/* 저장할 때는 스냅샷에서 다시 채울 수 있는 필드를 빼서 용량을 아낍니다 */
+const slim=arr=>arr.map(d=>{const o={...d};delete o.left;
+ if(BASEMAP.has(d.id))FILL.forEach(k=>{if(JSON.stringify(o[k])===JSON.stringify(BASEMAP.get(d.id)[k]))delete o[k]});return o});
+
+/* 마지막 갱신의 증감 — 통계 타일에 계속 표시 */
+let DELTA=JSON.parse(localStorage.getItem("bizinfo-delta")||"null");  // {at, added, gone:[{field,gov,dept,regions}]}
+
 /* 저장된 갱신본이 내장 스냅샷보다 새로우면 그것으로 시작 */
 (function restore(){
  try{
   const st=JSON.parse(localStorage.getItem("bizinfo-data")||"null");
   if(st&&Array.isArray(st.items)&&st.items.length&&(st.collected||"")>=SNAPSHOT){
-   DATA=st.items; COLLECTED=st.collected||SNAPSHOT;
+   DATA=fillFromBase(st.items); COLLECTED=st.collected||SNAPSHOT;
   }
  }catch(e){}
  relabel(DATA);
@@ -302,12 +333,17 @@ async function sync(manual){
    {onRetry:(n,t)=>{btn.textContent=`재시도 ${n-1}/${t-1}…`}});
   if(!j.items||!j.items.length)throw new Error("수신 0건 — 엑셀 컬럼 구성이 바뀌었을 수 있습니다");
   const before=new Set(DATA.map(d=>d.id));
-  const items=relabel(j.items);
+  const items=relabel(fillFromBase(j.items));
+  const now=new Set(items.map(d=>d.id));
   NEWIDS=new Set(items.filter(d=>!before.has(d.id)).map(d=>d.id));
-  const gone=[...before].filter(id=>!items.some(d=>d.id===id)).length;
+  const goneItems=DATA.filter(d=>!now.has(d.id));
+  const gone=goneItems.length;
+  DELTA={at:new Date().toISOString(),from:COLLECTED,added:NEWIDS.size,
+   gone:goneItems.map(d=>({field:d.field,gov:d.gov,dept:d.dept,regions:d.regions}))};
+  try{localStorage.setItem("bizinfo-delta",JSON.stringify(DELTA))}catch(e){}
   DATA=items; COLLECTED=(j.updatedAt||"").slice(0,10)||TODAY;
   CFG.lastSync=new Date().toISOString();
-  try{localStorage.setItem("bizinfo-data",JSON.stringify({collected:COLLECTED,items:DATA}))}
+  try{localStorage.setItem("bizinfo-data",JSON.stringify({collected:COLLECTED,items:slim(DATA)}))}
   catch(e){/* 용량 초과 시 저장만 건너뜀 — 이번 세션은 정상 동작 */}
   saveCfg();buildFilters();render();
   banner(`갱신 완료 — 공고 ${DATA.length.toLocaleString()}건 (신규 ${NEWIDS.size}건, 내려간 공고 ${gone}건)`);
@@ -378,22 +414,48 @@ function dueOk(d){
   return L<=({d3:3,d7:7,d14:14,d30:30})[k];
  });
 }
-function match(d){
- if(S.field.length&&!S.field.includes(d.field))return false;
- if(S.gov.length&&!S.gov.includes(d.gov))return false;
- if(S.dept.length&&!S.dept.includes(d.dept))return false;
- if(S.region.length&&!S.region.some(r=>d.regions.includes(r)))return false;
- if(!dueOk(d))return false;
- if(S.fav&&!FAV.has(d.id))return false;
+/* 지역: 고른 시도의 공고 + (체크 시) 지역 지정이 없는 중앙부처 전국사업 */
+const isNatl=d=>!d.regions.length;
+function regionOk(d){
+ if(!S.region.length)return true;
+ if(S.region.some(r=>d.regions.includes(r)))return true;
+ return S.natl&&isNatl(d);
+}
+function qOk(d){
  const q=S.q.trim().toLowerCase();
- if(q){
-  const e=DETAIL[d.id]||{};
-  const hay=[d.title,d.field,d.dept,d.org,d.summary||e.summary,d.method||e.method,
-   d.contact||e.contact,(d.tags.length?d.tags:(e.tags||[])).join(" "),d.regions.join(" ")]
-   .filter(Boolean).join(" ").toLowerCase();
-  if(!q.split(/\s+/).every(w=>hay.includes(w)))return false;
+ if(!q)return true;
+ const e=DETAIL[d.id]||{};
+ const hay=[d.title,d.field,d.dept,d.org,d.summary||e.summary,d.method||e.method,
+  d.contact||e.contact,(d.tags.length?d.tags:(e.tags||[])).join(" "),d.regions.join(" ")]
+  .filter(Boolean).join(" ").toLowerCase();
+ return q.split(/\s+/).every(w=>hay.includes(w));
+}
+/* 조건을 줄 단위로 나눠 둡니다 — 칩 숫자를 '이 줄을 뺀 나머지 조건' 기준으로 세기 위해 */
+const CHK={
+ field:d=>!S.field.length||S.field.includes(d.field),
+ gov:d=>!S.gov.length||S.gov.includes(d.gov),
+ dept:d=>!S.dept.length||S.dept.includes(d.dept),
+ region:regionOk,
+ due:dueOk,
+ fav:d=>!S.fav||FAV.has(d.id),
+ q:qOk                                   // 가장 무거운 검사는 마지막
+};
+const CHK_KEYS=Object.keys(CHK);
+function match(d){for(const k of CHK_KEYS)if(!CHK[k](d))return false;return true}
+/* 칩 숫자: 각 줄마다 '다른 줄의 조건은 모두 적용, 이 줄만 풀었을 때' 건수 (한 번 순회로 계산) */
+function facets(){
+ const C={field:{},gov:{},dept:{},region:{},natl:0};
+ const add=(k,v)=>{C[k][v]=(C[k][v]||0)+1};
+ for(const d of DATA){
+  let fail=null,n=0;
+  for(const k of CHK_KEYS){if(!CHK[k](d)){fail=k;if(++n>1)break}}
+  if(n>1)continue;
+  if(!n||fail==="field")add("field",d.field);
+  if(!n||fail==="gov")add("gov",d.gov);
+  if(!n||fail==="dept")add("dept",d.dept);
+  if(!n||fail==="region"){d.regions.forEach(r=>add("region",r));if(isNatl(d))C.natl++}
  }
- return true;
+ return C;
 }
 const SORT={
  end:(a,b)=>{const A=a.left==null?1e9:(a.left<0?1e8-a.left:a.left),B=b.left==null?1e9:(b.left<0?1e8-b.left:b.left);return A-B},
@@ -421,32 +483,84 @@ function itemHTML(d){
   <span>· 신청 ${esc(d.start||"-")} ~ ${esc(d.end||"-")}</span><span>· 등록 ${esc(d.reg||"-")}</span></div>
  <div class="is">${esc(d.summary||"")}</div>
  <div class="tg"><span class="t">${esc(d.field)}</span><span class="t n">${esc(d.gov)}</span>
-  ${(d.regions||[]).slice(0,3).map(r=>`<span class="t g">${esc(r)}</span>`).join("")}
+  ${(d.regions||[]).slice(0,3).map(r=>`<span class="t g">${esc(r)}</span>`).join("")}${isNatl(d)?`<span class="t g">전국</span>`:""}
   ${(d.applyUrl||DETAIL[d.id]?.applyUrl)?`<span class="t p">온라인신청</span>`:""}
   ${memo?`<span class="t p">메모</span>`:""}</div>
  </article>`;
 }
+/* 마지막 갱신 대비 증감 — 현재 필터(분야·주체·부처·지역)에 해당하는 것만 셉니다 */
+function deltaOf(list){
+ if(!DELTA)return null;
+ const added=list.filter(d=>NEWIDS.has(d.id)).length;
+ const g=DELTA.gone||[];
+ const gone=g.filter(d=>{d.regions=d.regions||[];return CHK.field(d)&&CHK.gov(d)&&CHK.dept(d)&&regionOk(d)}).length;
+ return {added,gone,at:DELTA.at,from:DELTA.from};
+}
 function statsHTML(list){
  const n=k=>list.filter(d=>d.left!=null&&d.left>=0&&d.left<=k).length;
  const open=list.filter(d=>d.left!=null&&d.left>=0).length;
- return [["공고",list.length.toLocaleString()+"건",""],["신청 가능",open.toLocaleString()+"건","open"],
-  ["7일 내 마감",n(7)+"건","d7"],["3일 내 마감",n(3)+"건","d3"],
-  ["신청 예정",list.filter(d=>d.start&&d.start>TODAY).length+"건","pre"],
-  ["관심공고",FAV.size+"건","fav"],["소관기관",uniq(list.map(d=>d.dept)).length+"곳",""]]
-  .map(([l,v,a],i)=>`<div class="stat ${a==="d3"||a==="d7"?"hot":""}" data-act="${a}"><b>${v}</b><span>${l}</span></div>`).join("");
+ const D=deltaOf(list);
+ const dTxt=D&&(D.added||D.gone)?`<span class="dl2"><span class="up">▲${D.added}</span> <span class="dn">▼${D.gone}</span></span>`:"";
+ const dTip=D?`마지막 갱신(${new Date(D.at).toLocaleDateString("ko-KR")}) 기준\n새로 올라온 공고 ${D.added}건 · 내려간 공고 ${D.gone}건`
+  +(D.from?`\n비교 대상: ${D.from} 데이터`:"")+(S.field.length||S.gov.length||S.dept.length||S.region.length?"\n(현재 필터 조건 안에서 센 값)":""):"";
+ return [["공고",list.length.toLocaleString()+"건","",dTxt,dTip||"현재 조건에 맞는 공고 수"],
+  ["신청 가능",open.toLocaleString()+"건","open","","마감일이 지나지 않은 공고(신청 예정 포함)\n누르면 '신청 진행중'만 보기"],
+  ["7일 내 마감",n(7)+"건","d7","","오늘부터 7일 안에 마감되는 공고\n누르면 이 조건으로 거르기"],
+  ["3일 내 마감",n(3)+"건","d3","","오늘부터 3일 안에 마감되는 공고\n누르면 이 조건으로 거르기"],
+  ["신청 예정",list.filter(d=>d.start&&d.start>TODAY).length+"건","pre","","신청 시작일이 아직 오지 않은 공고"],
+  ["관심공고",FAV.size+"건","fav","","★ 표시한 공고 (누르면 관심공고만 보기)"],
+  ["소관기관",uniq(list.map(d=>d.dept)).length+"곳","","",""]]
+  .map(([l,v,a,x,tip])=>`<div class="stat ${a==="d3"||a==="d7"?"hot":""}" data-act="${a}"${tip?` data-tip="${esc(tip)}"`:""}><b>${v}${x}</b><span>${l}</span></div>`).join("");
+}
+function summaryHTML(list){
+ const B=v=>`<b>${v}</b>`;
+ const cond=[];
+ if(S.region.length)cond.push(S.region.join("·")+(S.natl?"(전국사업 포함)":""));
+ if(S.field.length)cond.push(S.field.join("·")+" 분야");
+ if(S.gov.length)cond.push(S.gov.join("·"));
+ if(S.dept.length)cond.push(S.dept.length>2?`소관부처 ${S.dept.length}곳`:S.dept.join("·"));
+ if(S.due.length)cond.push(S.due.map(dueLabel).join("·"));
+ if(S.fav)cond.push("관심공고");
+ if(S.q.trim())cond.push(`“${S.q.trim()}” 검색`);
+ const head=cond.length?esc(cond.join(" · "))+" 조건":"전체";
+ if(!list.length)return `${head}에 맞는 공고가 없습니다.`;
+ const open=list.filter(d=>d.left!=null&&d.left>=0&&!(d.start&&d.start>TODAY));
+ const wk=open.filter(d=>d.left<=7).length;
+ const pre=list.filter(d=>d.left!=null&&d.left>=0&&d.start&&d.start>TODAY).length;
+ let t=`${head} 공고 ${B(list.length.toLocaleString()+"건")} 중 지금 신청할 수 있는 공고는 ${B(open.length.toLocaleString()+"건")}`;
+ t+=wk?`이고, 그중 ${`<b class="w">${wk}건</b>`}이 7일 안에 마감됩니다.`:"입니다.";
+ if(pre)t+=` 신청 예정 공고는 ${B(pre+"건")}입니다.`;
+ const first=open.slice().sort((a,b)=>a.left-b.left)[0];
+ if(first){const ti=first.title.length>34?first.title.slice(0,34)+"…":first.title;
+  t+=` 가장 먼저 마감되는 공고는 「${esc(ti)}」(${first.left===0?"오늘 마감":"D-"+first.left})입니다.`}
+ const GENERIC=/^(기초자치단체|광역자치단체|직접수행)$/;   // 기관명이 아닌 값은 소관부처로 대신 셈
+ const by={};open.forEach(d=>{const k=(d.org&&!GENERIC.test(d.org))?d.org:d.dept;if(k)by[k]=(by[k]||0)+1});
+ const top=Object.entries(by).sort((a,b)=>b[1]-a[1])[0];
+ if(top&&top[1]>=2)t+=` 신청 가능한 공고가 가장 많은 기관은 ${esc(top[0])}(${top[1]}건)입니다.`;
+ const nw=list.filter(d=>NEWIDS.has(d.id)).length;
+ if(nw)t+=` 최근 갱신에서 새로 올라온 공고가 ${B(nw+"건")} 있습니다.`;
+ return t;
 }
 let CUR=[];
 function render(){
+ const F=facets();
  document.querySelectorAll("#filters .chip").forEach(b=>{
   const k=b.parentElement.dataset.k,v=b.dataset.v;
-  b.classList.toggle("on",v?S[k].includes(v):S[k].length===0);
+  const on=v?S[k].includes(v):S[k].length===0;
+  b.classList.toggle("on",on);
+  const sm=b.querySelector("small");
+  if(sm&&F[k]){const n=F[k][v]||0;sm.textContent=n.toLocaleString();b.classList.toggle("zero",!n&&!on)}
  });
+ const nbx=$("#natlBox");
+ if(nbx){nbx.classList.toggle("on",S.region.length>0);$("#natl").checked=S.natl;
+  $("#natlN").textContent=`(${F.natl.toLocaleString()}건)`}
  $("#q").value=S.q;$("#sort").value=S.sort;
  $("#bFav").classList.toggle("pri",S.fav);
  $("#bTheme").textContent=document.documentElement.dataset.theme==="dark"?"라이트 모드":"다크 모드";
  const list=DATA.filter(match).sort(SORT[S.sort]||SORT.end);
  CUR=list;
  $("#stats").innerHTML=statsHTML(list);
+ $("#summ").innerHTML=summaryHTML(list);
  $("#count").textContent=`${list.length.toLocaleString()}건 / 전체 ${DATA.length.toLocaleString()}건`;
  const shown=list.slice(0,S.page*PAGE);
  $("#out").innerHTML=list.length
@@ -514,7 +628,7 @@ $("#stats").addEventListener("click",e=>{
 $("#q").addEventListener("input",e=>{S.q=e.target.value;S.page=1;render()});
 $("#sort").addEventListener("change",e=>{S.sort=e.target.value;S.page=1;render()});
 $("#bFav").onclick=()=>{S.fav=!S.fav;S.page=1;render()};
-$("#bReset").onclick=()=>{S={field:[],region:[],gov:[],dept:[],due:[],q:"",sort:"end",fav:false,page:1};render()};
+$("#bReset").onclick=()=>{S={field:[],region:[],gov:[],dept:[],due:[],q:"",sort:"end",fav:false,natl:true,page:1};render()};
 $("#bTheme").onclick=()=>{
  const dark=document.documentElement.dataset.theme==="dark";
  if(dark)delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme="dark";
