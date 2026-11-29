@@ -58,6 +58,8 @@ input[type=search]{flex:1;min-width:210px}
 .btn{background:var(--card);border:1px solid var(--bd);color:var(--tx);border-radius:9px;padding:9px 12px;font-size:12.5px;font-weight:600;cursor:pointer}
 .btn:hover{border-color:var(--pri);color:var(--pri)}
 .btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+.qhelp{margin:-2px 0 10px;font-size:12.5px;line-height:1.6;color:var(--mut)}.qhelp b{color:var(--tx);font-weight:700}
+.qhelp.warn{color:var(--soon);font-weight:600}.qhelp.warn b{color:var(--tx)}
 .list{display:flex;flex-direction:column;gap:9px;margin:4px 0 22px}
 .item{background:var(--card);border:1px solid var(--bd);border-left:4px solid var(--bd);border-radius:11px;
  box-shadow:var(--shadow);padding:12px 14px;cursor:pointer;position:relative}
@@ -138,7 +140,7 @@ footer{padding:20px 0 38px;font-size:11.5px;color:var(--mut);text-align:center;l
 <div class="stats" id="stats"></div>
 <div class="panel" id="filters"></div>
 <div class="tools">
- <input type="search" id="q" placeholder="공고명·사업개요·부처·수행기관·해시태그 검색 (띄어쓰기로 AND)">
+ <input type="search" id="q" placeholder="공고명·개요·부처·기관·해시태그 검색식 — 예: (청년+창업)*!서울" autocomplete="off" aria-describedby="qhint">
  <select id="sort">
   <option value="end">마감 임박순</option>
   <option value="reg">최신 등록순</option>
@@ -149,6 +151,7 @@ footer{padding:20px 0 38px;font-size:11.5px;color:var(--mut);text-align:center;l
  <button class="btn" id="bReset">초기화</button>
  <span class="count" id="count"></span>
 </div>
+<p class="qhelp" id="qhint" aria-live="polite"></p>
 <div id="out"></div>
 </main>
 <footer>
@@ -421,14 +424,63 @@ function regionOk(d){
  if(S.region.some(r=>d.regions.includes(r)))return true;
  return S.natl&&isNatl(d);
 }
+/* ---- 검색식 ----
+   +  또는(OR)    *  그리고(AND)    !  제외(NOT)    ( ) 묶기    "…" 구절    띄어쓰기 = 그리고
+   영문 대문자 AND·OR·NOT 도 같은 뜻. 계산 순서는 ! → * → + (특허 검색식과 같음).
+   입력 중인 식(끝에 남은 연산자, 안 닫은 괄호·따옴표)은 고쳐 읽고 안내만 띄웁니다. */
+const QSEP=/[\s+*!()"“”]/;
+function lexQ(src,W){
+ const T=[];let i=0;const n=src.length;
+ while(i<n){const c=src[i];
+  if(/\s/.test(c)){i++;continue}
+  if("+*!()".includes(c)){T.push({t:c});i++;continue}
+  if('"“”'.includes(c)){let j=i+1;while(j<n&&!'"“”'.includes(src[j]))j++;
+   if(j>=n)W.push("따옴표가 닫히지 않아 끝까지 한 구절로 찾습니다");
+   const w=src.slice(i+1,j).trim();if(w)T.push({t:"w",w});i=j+1;continue}
+  let j=i;while(j<n&&!QSEP.test(src[j]))j++;
+  const w=src.slice(i,j);
+  T.push(w==="AND"?{t:"*"}:w==="OR"?{t:"+"}:w==="NOT"?{t:"!"}:{t:"w",w});i=j;
+ }
+ return T;
+}
+function parseQ(src){
+ const W=[],T=lexQ(src,W);let k=0;
+ const eat=t=>T[k]&&T[k].t===t?(k++,true):false;
+ const AND=(a,b)=>a&&b?{and:[a,b]}:a||b,OR=(a,b)=>a&&b?{or:[a,b]}:a||b;
+ function prim(){const x=T[k];if(!x)return null;
+  if(x.t==="w"){k++;const w=x.w.toLowerCase();return {w,ns:w.replace(/\s+/g,""),o:x.w}}
+  if(x.t==="("){k++;const e=or();if(!eat(")"))W.push("닫는 괄호 ')'가 없어 식 끝에서 닫았습니다");return e}
+  return null}
+ function not(){if(eat("!")){const e=not();return e?{not:e}:null}return prim()}
+ function and(){let l=not();for(;;){const x=T[k];if(!x||x.t==="+"||x.t===")")return l;eat("*");l=AND(l,not())}}
+ function or(){let l=and();while(eat("+"))l=OR(l,and());return l}
+ let e=or();
+ while(k<T.length){k++;W.push("여는 괄호 없는 ')'는 빼고 찾습니다");e=AND(e,or())}
+ return {e,W,ops:T.some(x=>x.t!=="w")||T.length>1};
+}
+const evalQ=(e,h)=>e.w!==undefined?h.includes(e.ns):e.not?!evalQ(e.not,h)
+ :e.and?evalQ(e.and[0],h)&&evalQ(e.and[1],h):evalQ(e.or[0],h)||evalQ(e.or[1],h);
+/* 사람이 읽는 해석 — (청년 OR 창업) AND NOT 서울 */
+function showQ(e,p){p=p||0;
+ if(e.w!==undefined)return QSEP.test(e.o)||/^(AND|OR|NOT)$/.test(e.o)?`"${e.o}"`:e.o;
+ if(e.not)return "NOT "+showQ(e.not,3);
+ const [op,lv,a]=e.and?[" AND ",2,e.and]:[" OR ",1,e.or];
+ const t=showQ(a[0],lv)+op+showQ(a[1],lv);return p>lv?`(${t})`:t}
+let QC={src:null};
+function qExpr(){const src=S.q.trim();if(QC.src!==src)QC={src,...(src?parseQ(src):{e:null,W:[],ops:false})};return QC}
+const QHELP='검색식: <b>+</b> 또는 · <b>*</b> 그리고 · <b>!</b> 제외 · <b>( )</b> 묶기 · <b>"…"</b> 구절 · 띄어쓰기는 그리고 (AND·OR·NOT 도 가능) — 예) <b>(청년+창업)*!서울</b>';
+function qHint(){const el=$("#qhint");if(!el)return;const Q=qExpr();
+ const read=Q.e&&Q.ops?` · 해석: <b>${esc(showQ(Q.e))}</b>`:"";
+ if(Q.W.length){el.className="qhelp warn";el.innerHTML=esc(uniq(Q.W).join(" · "))+read}
+ else{el.className="qhelp";el.innerHTML=Q.e&&Q.ops?read.slice(3):QHELP}}
 function qOk(d){
- const q=S.q.trim().toLowerCase();
- if(!q)return true;
+ const Q=qExpr();
+ if(!Q.e)return true;
  const e=DETAIL[d.id]||{};
  const hay=[d.title,d.field,d.dept,d.org,d.summary||e.summary,d.method||e.method,
   d.contact||e.contact,(d.tags.length?d.tags:(e.tags||[])).join(" "),d.regions.join(" ")]
-  .filter(Boolean).join(" ").toLowerCase();
- return q.split(/\s+/).every(w=>hay.includes(w));
+  .filter(Boolean).join(" ").toLowerCase().replace(/\s+/g,"");   // 띄어쓰기 무시: '청년창업' = '청년 창업'
+ return evalQ(Q.e,hay);
 }
 /* 조건을 줄 단위로 나눠 둡니다 — 칩 숫자를 '이 줄을 뺀 나머지 조건' 기준으로 세기 위해 */
 const CHK={
@@ -554,7 +606,7 @@ function render(){
  const nbx=$("#natlBox");
  if(nbx){nbx.classList.toggle("on",S.region.length>0);$("#natl").checked=S.natl;
   $("#natlN").textContent=`(${F.natl.toLocaleString()}건)`}
- $("#q").value=S.q;$("#sort").value=S.sort;
+ if($("#q").value!==S.q)$("#q").value=S.q;$("#sort").value=S.sort;qHint();
  $("#bFav").classList.toggle("pri",S.fav);
  $("#bTheme").textContent=document.documentElement.dataset.theme==="dark"?"라이트 모드":"다크 모드";
  const list=DATA.filter(match).sort(SORT[S.sort]||SORT.end);
@@ -609,7 +661,7 @@ bd.addEventListener("click",e=>{
  const c=e.target.closest("[data-copy]");
  if(c){navigator.clipboard?.writeText(c.dataset.copy);c.textContent="복사됨";setTimeout(()=>c.textContent="링크 복사",1200);return}
  const t=e.target.closest("[data-tag]");
- if(t){S.q=t.dataset.tag;S.page=1;closeDetail();window.scrollTo({top:0,behavior:"smooth"})}
+ if(t){const g=t.dataset.tag;S.q=QSEP.test(g)?`"${g}"`:g;S.page=1;closeDetail();window.scrollTo({top:0,behavior:"smooth"})}
 });
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&bd.classList.contains("on"))closeDetail()});
 function toggleFav(id){FAV.has(id)?FAV.delete(id):FAV.add(id);save();render()}
