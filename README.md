@@ -4,7 +4,8 @@
 **매일 자동 갱신**하는 단일 HTML 대시보드.
 
 ```
-index.html   대시보드 본체 (단일 파일, 의존성 없음, 내장 스냅샷 포함)
+index.html   대시보드 본체 — 비밀번호로 암호화된 배포본 (단일 파일, 내장 스냅샷 포함)
+tools/lock.mjs  잠금 빌드: 원본(index.plain.html) → 암호화된 index.html
 worker.js    Cloudflare Workers — 공고 수집 API
 collect.py   초기 스냅샷 수집 (목록 + 상세)
 files.py     첨부파일 링크 수집
@@ -121,6 +122,31 @@ icons/                 아이콘(192·512·maskable·apple-touch·favicon), 설�
   워커 주소는 앱에서 다시 입력. Android·PC는 브라우저와 같은 저장소를 쓴다.
 - 아이콘을 바꾸면 `sw.js`의 `CACHE` 이름(`bizinfo-app-v1`)을 올려야 새 아이콘이 반영된다.
 
+## 3-3. 비밀번호 잠금
+
+공고 데이터와 화면 코드(`<script data-lock>` 블록)를 통째로 암호화해 둔다. 저장소에는 해독할 수 없는
+암호문만 있고 **비밀번호는 저장소 어디에도 없다**(빌드할 때 환경 변수로만 넣음).
+
+- 방식: gzip 압축 → AES-256-GCM, 키는 PBKDF2-SHA256 600,000회. 압축 덕에 페이지가 약 3MB → 0.94MB로 줄었다.
+- 처음 열면 비밀번호 화면. **이 기기에서 기억하기**(기본 체크)면 해독 키를 `localStorage`의 `bizinfo.key`에 두고
+  다음부터 바로 열린다. 체크를 끄면 그 탭(sessionStorage)에서만 유지. 머리말 **🔒 잠그기**로 키를 지우고 잠근다.
+- 앱(PWA)·오프라인도 그대로 동작한다 — 기억한 키가 있으면 오프라인에서도 열린다.
+- 비밀번호는 숫자 8자리라 지나가다 보는 사람은 막지만, 파일을 받아 마음먹고 대입하면 몇 시간 안에 풀릴 수 있다.
+- 잠금 이전 커밋(평문 index.html)은 Git 기록에 남아 있다(원래 공개된 기업마당 공고 데이터).
+
+**고칠 때 (원본은 저장소에 올리지 않음 — `.gitignore`의 `*.plain.html`)**
+
+```
+# 1) index.plain.html(원본)을 고친다 — 잠금 없이 브라우저에서 바로 열어 볼 수 있음
+# 2) 암호화된 배포본을 만든다
+BIZ_PW=비밀번호 node tools/lock.mjs index.plain.html index.html
+# 3) index.html만 올린다
+```
+
+- 결과 파일이 이미 있으면 그 salt를 다시 써서, 비밀번호가 같으면 기기에 기억된 키가 계속 맞는다.
+  비밀번호를 바꿀 때는 `--new-salt`를 붙인다(모든 기기에서 새 비밀번호를 한 번 입력).
+- 원본의 표시: 본 스크립트는 `<script data-lock>`, 잠그기 버튼 자리는 머리말 버튼 줄의 `<!--LOCK-BUTTON-->`.
+
 ## 4. 배포
 
 1. dash.cloudflare.com → Workers & Pages → Create → Worker
@@ -142,6 +168,7 @@ R&D 대시보드 워커(`soft-glade-215e`)와는 별개 워커로 두는 것을 
 | `bizinfo-delta` | 마지막 갱신의 증감(신규 건수, 내려간 공고의 분야·주체·부처·지역) — 통계 타일 ▲▼ 표시용 |
 | `bizinfo-fav` / `bizinfo-memo` | 관심공고 / 공고별 메모 (갱신과 무관하게 유지) |
 | `bizinfo-state` / `bizinfo-theme` | 필터·정렬 상태 / 테마 |
+| `bizinfo.key` | 잠금 해독 키(기억하기 체크 시. 끄면 sessionStorage) — 🔒 잠그기로 삭제 |
 
 ## 6. 진단
 
@@ -176,3 +203,4 @@ R&D 대시보드 워커(`soft-glade-215e`)와는 별개 워커로 두는 것을 
   앱 바로가기(7일 내 마감·관심공고·검색), 노치·홈 인디케이터 여백, 주소 매개변수(`?due` `?fav` `?q` `?focus`).
 - **2026-11-30 v6.1** — PC에서 📲 앱 설치 버튼이 안 보이던 문제 수정(항상 표시 + Chrome·Edge·웨일·Firefox별 설치 안내).
 - **2026-11-30 v6.2** — 설치 신호를 `<head>`에서 먼저 잡도록 수정(대용량 페이지에서 신호를 놓쳐 안내창만 뜨던 문제), 안내 창 안 '지금 설치' 버튼, 웨일 안내 보강.
+- **2026-11-30 v7** — 비밀번호 잠금(AES-256-GCM, PBKDF2 600k, gzip). 이 기기에서 기억하기·🔒 잠그기, `tools/lock.mjs` 빌드, 페이지 3MB → 0.94MB.
