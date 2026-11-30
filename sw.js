@@ -3,7 +3,7 @@
      받은 버전이 바뀌었으면 화면에 '새 버전' 안내를 보냄 → 새로고침하면 반영.
    · 아이콘·매니페스트: 저장본 우선.
    · 다른 도메인(갱신 워커·기업마당·첨부파일)은 건드리지 않음 — 항상 네트워크로. */
-const CACHE = "bizinfo-app-v1";
+const CACHE = "bizinfo-app-v2";
 const PAGE = "./";
 const CORE = [PAGE, "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png",
   "icons/maskable-512.png", "icons/apple-touch-icon.png", "icons/favicon-32.png"];
