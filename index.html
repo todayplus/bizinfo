@@ -13,6 +13,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="기업마당 공고">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>/* 설치 신호(beforeinstallprompt)는 한 번만 옵니다. 본문 스크립트(3MB 아래)가 실행되기 전에 올 수 있어 여기서 먼저 잡아 둡니다 */
+window.__bip=null;addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__bip=e;dispatchEvent(new Event("bip-ready"))});</script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{--pri:#1554a8;--pri-soft:#e8f0fb;--bg:#f4f6f9;--card:#fff;--tx:#1b232b;--mut:#67727e;
@@ -132,6 +134,7 @@ footer{padding:20px 0 calc(38px + env(safe-area-inset-bottom));font-size:11.5px;
 .steps li::before{content:counter(s);flex:none;width:24px;height:24px;border-radius:50%;background:var(--pri);color:#fff;
  font-size:12.5px;font-weight:800;display:grid;place-items:center;margin-top:1px}
 .ilead{font-size:13.5px;color:var(--mut);margin:-2px 0 13px;line-height:1.6}
+.inote.ready{background:var(--pri-soft);border-color:var(--pri);color:var(--tx);display:flex;gap:10px;align-items:center;justify-content:space-between;font-weight:600}
 .inote{margin-top:15px;font-size:12.5px;color:var(--mut);background:var(--bg);border:1px solid var(--bd);border-radius:9px;padding:10px 12px;line-height:1.6}
 .upd{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:70;
  background:var(--tx);color:var(--card);border-radius:12px;padding:9px 9px 9px 16px;display:flex;gap:12px;align-items:center;
@@ -766,19 +769,20 @@ const MAC_SAFARI=!IOS&&/Macintosh/.test(UA)&&/Safari\//.test(UA)&&!/Chrome|Chrom
 const INAPP=[["KAKAOTALK","카카오톡"],["NAVER\\(inapp","네이버 앱"],["DaumApps","다음 앱"],["Instagram","인스타그램"],
  ["FBAN|FBAV","페이스북"],["Line\\/","라인"],["BAND\\/","밴드"],["everytimeApp","에브리타임"]].find(([r])=>new RegExp(r,"i").test(UA));
 const STANDALONE=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
-let DEFER=null;
+let DEFER=window.__bip||null;
 const ib=$("#bInstall");
 /* 버튼은 앱으로 열었을 때만 숨김 — PC Chrome은 페이지를 클릭하고 30초쯤 지나야 설치 신호(beforeinstallprompt)를 보내고,
    웨일·파이어폭스 등은 보내지 않으므로 신호가 없어도 버튼을 보여 주고 안내 화면으로 대신합니다 */
 function showInstallBtn(){ib.hidden=STANDALONE()}
-addEventListener("beforeinstallprompt",e=>{e.preventDefault();DEFER=e;showInstallBtn()});
-addEventListener("appinstalled",()=>{DEFER=null;ib.hidden=true;closeInstall();
+addEventListener("bip-ready",()=>{DEFER=window.__bip;showInstallBtn();readyInSheet()});
+addEventListener("appinstalled",()=>{DEFER=window.__bip=null;ib.hidden=true;closeInstall();
  banner("앱으로 설치했습니다. 홈 화면(바탕화면)의 '기업마당 공고' 아이콘으로 열 수 있습니다.")});
-ib.onclick=async()=>{
- if(DEFER&&!INAPP){const d=DEFER;DEFER=null;d.prompt();
-  const r=await d.userChoice.catch(()=>null);if(r&&r.outcome==="accepted")ib.hidden=true;return}
- openInstall();
-};
+async function nativeInstall(){const d=DEFER;DEFER=window.__bip=null;closeInstall();d.prompt();
+ const r=await d.userChoice.catch(()=>null);if(r&&r.outcome==="accepted")ib.hidden=true}
+ib.onclick=()=>{if(DEFER&&!INAPP)return nativeInstall();openInstall()};
+/* 안내 창이 열려 있는 동안 설치 신호가 오면 '지금 설치' 버튼으로 바꿈 (설치 창은 클릭으로만 열 수 있음) */
+function readyInSheet(){const w=ish.querySelector("#bipWait");if(!w||!DEFER)return;
+ w.className="inote ready";w.innerHTML=`설치 준비가 되었습니다. <button class="btn pri" data-doinstall>지금 설치</button>`}
 function installGuide(){
  const url=location.origin+location.pathname;
  const copy=`<button class="btn" data-copyurl>주소 복사</button>`;
@@ -807,11 +811,11 @@ function installGuide(){
   if(/Firefox\//.test(UA))return {t:"이 브라우저는 앱 설치를 지원하지 않습니다",
    lead:"Firefox는 웹앱 설치 기능이 없습니다. Chrome이나 Edge에서 이 주소를 열고 설치하세요.",
    steps:["<b>주소 복사</b>를 누릅니다.","Chrome 또는 Edge 주소창에 붙여 넣어 엽니다.","머리말의 <b>📲 앱 설치</b>를 누릅니다."],acts:copy};
-  if(/Edg\//.test(UA))return {t:"PC에 앱으로 설치 (Edge)",lead,
+  if(/Edg\//.test(UA))return {t:"PC에 앱으로 설치 (Edge)",lead,wait:1,
    steps:["주소창 오른쪽의 <b>앱 설치 아이콘</b>(네모 안의 +)을 누릅니다.","아이콘이 없으면 오른쪽 위 <b>···</b> 메뉴 → <b>앱</b> → <b>이 사이트를 앱으로 설치</b>를 누릅니다.","<b>'설치'</b>를 누르면 시작 메뉴와 바탕화면에 '기업마당 공고'가 생깁니다."],note};
-  if(/Whale\//.test(UA))return {t:"PC에 앱으로 설치 (웨일)",lead,
-   steps:["주소창 오른쪽의 <b>설치 아이콘</b>을 누릅니다.","아이콘이 없으면 오른쪽 위 <b>⋯</b> 메뉴에서 <b>'앱 설치'</b> 항목을 찾아 누릅니다.","웨일에서 메뉴가 보이지 않으면 Chrome이나 Edge에서 여는 편이 확실합니다."],note,acts:copy};
-  return {t:"PC에 앱으로 설치 (Chrome)",lead,
+  if(/Whale\//.test(UA))return {t:"PC에 앱으로 설치 (웨일)",lead,wait:1,
+   steps:["주소창 오른쪽 끝에 <b>설치 아이콘</b>(모니터·화살표 모양)이 보이면 누릅니다.","아이콘이 없으면 오른쪽 위 <b>⋯</b> 메뉴에서 <b>'설치'</b>가 들어간 항목을 찾아 누릅니다.","둘 다 없으면 웨일이 이 사이트에 설치 기능을 열지 않은 것입니다 — <b>주소 복사</b> 후 Chrome이나 Edge에서 설치하세요. 설치한 앱은 웨일과 별개로 열립니다."],note,acts:copy};
+  return {t:"PC에 앱으로 설치 (Chrome)",lead,wait:1,
    steps:["주소창 오른쪽의 <b>설치 아이콘</b>(모니터 모양에 아래 화살표)을 누릅니다.","아이콘이 없으면 오른쪽 위 <b>⋮</b> 메뉴 → <b>전송, 저장 및 공유</b> → <b>페이지를 앱으로 설치</b>를 누릅니다. (버전에 따라 메뉴에 바로 '설치' 항목이 있습니다)","<b>'설치'</b>를 누르면 바탕화면·시작 메뉴에 '기업마당 공고'가 생깁니다."],note};
  }
  return {t:"앱으로 설치",lead:"홈 화면(바탕화면) 아이콘으로 바로 열리고, 인터넷이 끊겨도 마지막으로 받은 공고를 볼 수 있습니다.",
@@ -825,13 +829,15 @@ function openInstall(){
   <div class="mh"><h2>${esc(g.t)}</h2><button class="x" data-close aria-label="닫기">&times;</button></div>
   <p class="ilead">${esc(g.lead)}</p>
   <ol class="steps">${g.steps.map(x=>`<li><span>${x}</span></li>`).join("")}</ol>
+  ${g.wait?`<div class="inote wait" id="bipWait">브라우저가 설치 준비를 알려 오면 여기에 <b>지금 설치</b> 버튼이 나타납니다. 페이지를 한 번 클릭하고 잠시 기다려 보세요.</div>`:""}
   ${g.note?`<div class="inote">${g.note}</div>`:""}
   <div class="acts">${g.acts||""}<button class="btn" data-close>닫기</button></div></div>`;
- ish.classList.add("on");document.body.style.overflow="hidden";
+ ish.classList.add("on");document.body.style.overflow="hidden";readyInSheet();
 }
 function closeInstall(){if(!ish.classList.contains("on"))return;ish.classList.remove("on");document.body.style.overflow=""}
 ish.addEventListener("click",e=>{
  if(e.target===ish||e.target.closest("[data-close]"))return closeInstall();
+ if(e.target.closest("[data-doinstall]")&&DEFER)return nativeInstall();
  const c=e.target.closest("[data-copyurl]");
  if(c){navigator.clipboard?.writeText(location.origin+location.pathname).then(()=>{c.textContent="복사됨"},()=>{c.textContent="복사 실패"});
   setTimeout(()=>c.textContent="주소 복사",1500)}
