@@ -1,0 +1,29 @@
+{
+  "id": "./",
+  "name": "기업마당 지원사업 공고 대시보드",
+  "short_name": "기업마당 공고",
+  "description": "기업마당(bizinfo.go.kr) 지원사업 공고를 지원분야·지역·부처·마감임박·검색식으로 거르고 관심공고와 메모를 관리하는 대시보드",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f6f9",
+  "theme_color": "#0d3570",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "7일 내 마감 공고", "short_name": "마감 임박", "url": "./?due=d7", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "관심공고", "short_name": "관심공고", "url": "./?fav=1", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "검색식으로 찾기", "short_name": "검색", "url": "./?focus=q", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ],
+  "screenshots": [
+    { "src": "icons/screen-wide.png", "sizes": "1280x800", "type": "image/png", "form_factor": "wide", "label": "공고 대시보드 — 필터와 검색식" },
+    { "src": "icons/screen-narrow.png", "sizes": "780x1688", "type": "image/png", "form_factor": "narrow", "label": "휴대폰 화면" }
+  ]
+}

@@ -2,8 +2,17 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>기업마당 지원사업 공고 대시보드</title>
+<meta name="description" content="기업마당 지원사업 공고를 지원분야·지역·부처·마감임박·검색식으로 거르고 관심공고와 메모를 관리하는 대시보드">
+<meta name="theme-color" content="#0d3570">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="기업마당 공고">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <style>
 *{margin:0;padding:0;box-sizing:border-box}
 :root{--pri:#1554a8;--pri-soft:#e8f0fb;--bg:#f4f6f9;--card:#fff;--tx:#1b232b;--mut:#67727e;
@@ -13,8 +22,8 @@ html[data-theme=dark]{--pri:#68a8ff;--pri-soft:#17253a;--bg:#11161b;--card:#1a21
  --mut:#93a1af;--bd:#293340;--warn:#ff7a7a;--soon:#ffb65e;--ok:#5fd39b;--shadow:0 1px 3px rgba(0,0,0,.4)}
 body{font-family:Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;background:var(--bg);color:var(--tx);line-height:1.5}
 a{color:inherit;text-decoration:none}
-.wrap{max-width:1420px;margin:0 auto;padding:0 18px}
-header{background:linear-gradient(120deg,#0d3570,#1554a8 55%,#2b74c9);color:#fff;padding:22px 0 20px}
+.wrap{max-width:1420px;margin:0 auto;padding:0 max(18px,env(safe-area-inset-right)) 0 max(18px,env(safe-area-inset-left))}
+header{background:linear-gradient(120deg,#0d3570,#1554a8 55%,#2b74c9);color:#fff;padding:calc(22px + env(safe-area-inset-top)) 0 20px}
 header .wrap{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between}
 h1{font-size:20px;font-weight:800;letter-spacing:-.4px}
 .sub{font-size:12.5px;opacity:.88;margin-top:4px}
@@ -114,7 +123,22 @@ html[data-theme=dark] .dd.e{background:#242d37;color:#98a5b2}
 .nb.err{background:#fdeaea;color:var(--warn)}
 html[data-theme=dark] .nb.err{background:#3b1f22}
 .new{font-size:10.5px;font-weight:800;background:var(--warn);color:#fff;border-radius:4px;padding:2px 5px;margin-left:5px;vertical-align:2px}
-footer{padding:20px 0 38px;font-size:11.5px;color:var(--mut);text-align:center;line-height:1.7}
+footer{padding:20px 0 calc(38px + env(safe-area-inset-bottom));font-size:11.5px;color:var(--mut);text-align:center;line-height:1.7}
+.hbtn.inst{background:#fff;color:#0d3570;border-color:#fff;font-weight:800}
+.hbtn.inst:hover{background:#e8f0fb}
+.modal.sm{max-width:470px;margin-top:6vh}
+.steps{list-style:none;counter-reset:s;display:flex;flex-direction:column;gap:11px;font-size:14px}
+.steps li{counter-increment:s;display:flex;gap:10px;align-items:flex-start;line-height:1.55}
+.steps li::before{content:counter(s);flex:none;width:24px;height:24px;border-radius:50%;background:var(--pri);color:#fff;
+ font-size:12.5px;font-weight:800;display:grid;place-items:center;margin-top:1px}
+.ilead{font-size:13.5px;color:var(--mut);margin:-2px 0 13px;line-height:1.6}
+.inote{margin-top:15px;font-size:12.5px;color:var(--mut);background:var(--bg);border:1px solid var(--bd);border-radius:9px;padding:10px 12px;line-height:1.6}
+.upd{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:70;
+ background:var(--tx);color:var(--card);border-radius:12px;padding:9px 9px 9px 16px;display:flex;gap:12px;align-items:center;
+ font-size:13.5px;font-weight:600;box-shadow:0 10px 28px rgba(0,0,0,.28);width:max-content;max-width:calc(100% - 24px)}
+.upd button{border:0;border-radius:8px;padding:7px 12px;font:inherit;font-size:13px;font-weight:800;cursor:pointer;background:var(--pri);color:#fff}
+.upd .x2{background:none;color:inherit;opacity:.7;padding:7px 6px}
+@media(display-mode:standalone){footer{padding-bottom:calc(60px + env(safe-area-inset-bottom))}}
 @media(max-width:700px){
  .rlab{flex-basis:100%;padding-top:0}.stat b{font-size:18px}.natl{margin-left:0}
  .it{padding-right:0}.dd{position:static;display:inline-block;margin-bottom:5px}
@@ -128,6 +152,7 @@ footer{padding:20px 0 38px;font-size:11.5px;color:var(--mut);text-align:center;l
 <div class="sub">bizinfo 전체공고 <b id="hTot">0</b>건 — 지원분야·지역·부처·마감임박 필터와 상세정보·첨부파일까지 한 화면에서</div>
 <div class="sub" id="syncLine" style="margin-top:6px"></div></div>
 <div class="hbtns">
+<button class="hbtn inst" id="bInstall" hidden>📲 앱 설치</button>
 <button class="hbtn" id="bSync">⚙ 자동갱신</button>
 <button class="hbtn" id="bCsv">CSV 내려받기</button>
 <button class="hbtn" id="bExp">관심공고 내보내기</button>
@@ -203,6 +228,17 @@ const save=()=>{localStorage.setItem(LS+"state",JSON.stringify({...S,page:1}));
  localStorage.setItem(LS+"fav",JSON.stringify([...FAV]));localStorage.setItem(LS+"memo",JSON.stringify(MEMO))};
 const $=s=>document.querySelector(s);
 $("#dt").textContent=COLLECTED; $("#hTot").textContent=DATA.length.toLocaleString();
+/* 주소로 조건 지정 — 앱 바로가기(길게 누르기 메뉴)와 링크 공유용: ?due=d7 · ?fav=1 · ?q=검색식 · ?focus=q */
+let FOCUS_Q=false;
+(function urlParams(){
+ const p=new URLSearchParams(location.search);if(!p.toString())return;
+ const rq=(location.search.match(/[?&]q=([^&]*)/)||[])[1];   // '+'는 검색식 OR — 띄어쓰기로 바꾸지 않음
+ if(rq!=null)try{S.q=decodeURIComponent(rq)}catch(e){S.q=rq}
+ const du=p.get("due");if(du&&DUE.some(d=>d[0]===du))S.due=[du];
+ if(p.get("fav")==="1")S.fav=true;
+ FOCUS_Q=p.has("focus");
+ history.replaceState(null,"",location.pathname+location.hash);
+})();
 
 /* ---- filters ---- */
 const dueLabel=v=>(DUE.find(d=>d[0]===v)||["",v])[1];
@@ -716,10 +752,98 @@ render();
 $("#bSync").onclick=openSync;
 syncLine();
 /* 하루 1회 자동 갱신 — 화면을 열 때 마지막 갱신에서 24시간이 지났으면 조용히 수집 */
-if(CFG.worker&&CFG.auto){
+if(CFG.worker&&CFG.auto&&navigator.onLine!==false){
  const last=CFG.lastSync?Date.parse(CFG.lastSync):0;
  if(!last||Date.now()-last>=864e5)sync(false);
 }
+if(FOCUS_Q)setTimeout(()=>{const q=$("#q");q.scrollIntoView({block:"center"});q.focus()},250);
+
+/* ===================== 앱 설치(PWA) ===================== */
+const UA=navigator.userAgent;
+const IOS=/iPad|iPhone|iPod/.test(UA)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+const ANDROID=/Android/i.test(UA);
+const MAC_SAFARI=!IOS&&/Macintosh/.test(UA)&&/Safari\//.test(UA)&&!/Chrome|Chromium|Edg\/|Firefox|OPR\//.test(UA);
+const INAPP=[["KAKAOTALK","카카오톡"],["NAVER\\(inapp","네이버 앱"],["DaumApps","다음 앱"],["Instagram","인스타그램"],
+ ["FBAN|FBAV","페이스북"],["Line\\/","라인"],["BAND\\/","밴드"],["everytimeApp","에브리타임"]].find(([r])=>new RegExp(r,"i").test(UA));
+const STANDALONE=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+let DEFER=null;
+const ib=$("#bInstall");
+function showInstallBtn(){ib.hidden=STANDALONE()||!(DEFER||IOS||ANDROID||INAPP||MAC_SAFARI)}
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();DEFER=e;showInstallBtn()});
+addEventListener("appinstalled",()=>{DEFER=null;ib.hidden=true;closeInstall();
+ banner("앱으로 설치했습니다. 홈 화면(바탕화면)의 '기업마당 공고' 아이콘으로 열 수 있습니다.")});
+ib.onclick=async()=>{
+ if(DEFER&&!INAPP){const d=DEFER;DEFER=null;d.prompt();
+  const r=await d.userChoice.catch(()=>null);if(!r||r.outcome!=="accepted")showInstallBtn();return}
+ openInstall();
+};
+function installGuide(){
+ const url=location.origin+location.pathname;
+ const copy=`<button class="btn" data-copyurl>주소 복사</button>`;
+ if(INAPP){
+  const ext=/카카오톡/.test(INAPP[1])?`<a class="btn pri" href="kakaotalk://web/openExternal?url=${encodeURIComponent(url)}">외부 브라우저로 열기</a>`
+   :ANDROID?`<a class="btn pri" href="intent://${esc(url.replace(/^https?:\/\//,""))}#Intent;scheme=https;package=com.android.chrome;end">Chrome으로 열기</a>`:"";
+  return {t:"외부 브라우저에서 열어 주세요",
+   lead:`${INAPP[1]} 안의 브라우저에서는 앱을 설치할 수 없습니다. ${IOS?"Safari":"Chrome"}에서 연 뒤 설치하세요.`,
+   steps:IOS?["오른쪽 아래(또는 위)의 <b>···</b> 또는 공유 버튼을 누릅니다.","<b>'Safari로 열기'</b>(또는 '다른 브라우저로 열기')를 누릅니다.","Safari에서 다시 <b>📲 앱 설치</b>를 누릅니다."]
+    :["오른쪽 위 <b>⋮</b> 메뉴를 누릅니다.","<b>'다른 브라우저로 열기'</b>를 누릅니다.","Chrome에서 다시 <b>📲 앱 설치</b>를 누릅니다."],
+   acts:ext+copy};
+ }
+ if(IOS){const safari=!/CriOS|FxiOS|EdgiOS|Whale/.test(UA);
+  return {t:"홈 화면에 추가 (아이폰·아이패드)",
+   lead:"앱 스토어 없이 홈 화면 아이콘으로 바로 여는 앱이 됩니다. 주소창 없이 전체 화면으로 열립니다.",
+   steps:[safari?"화면 아래(아이패드는 위)의 공유 버튼 <b>⬆︎</b>을 누릅니다.":"주소창 옆 공유 버튼 <b>⬆︎</b>을 누릅니다. 메뉴에 '홈 화면에 추가'가 없으면 Safari에서 여세요.",
+    "메뉴를 위로 밀어 <b>'홈 화면에 추가'</b>를 누릅니다.","오른쪽 위 <b>'추가'</b>를 누르면 홈 화면에 '기업마당 공고' 아이콘이 생깁니다."],
+   note:"아이폰에서는 Safari에 저장한 관심공고·메모·워커 주소가 설치한 앱으로 넘어가지 않을 수 있습니다. Safari에서 <b>관심공고 내보내기</b>로 파일을 받아 두고, 앱에서 <b>가져오기</b>로 옮기세요. 워커 주소는 앱의 ⚙ 자동갱신에 한 번 더 넣어 주세요.",
+   acts:copy};
+ }
+ if(MAC_SAFARI)return {t:"Mac Dock에 추가",lead:"Safari 창과 따로 열리는 앱이 됩니다. (macOS Sonoma 이상)",
+  steps:["메뉴 막대에서 <b>파일 → Dock에 추가…</b>를 누릅니다.","<b>'추가'</b>를 누르면 Dock과 응용 프로그램 폴더에 앱이 생깁니다."]};
+ return {t:"앱으로 설치",lead:"홈 화면(바탕화면) 아이콘으로 바로 열리고, 인터넷이 끊겨도 마지막으로 받은 공고를 볼 수 있습니다.",
+  steps:["브라우저 메뉴 <b>⋮</b> 또는 <b>≡</b>를 엽니다. (삼성 인터넷은 화면 아래)","<b>'앱 설치'</b> 또는 <b>'홈 화면에 추가'</b>를 누릅니다.","<b>'설치'</b>를 누르면 '기업마당 공고' 아이콘이 생깁니다."],
+  note:"PC의 Chrome·Edge에서는 주소창 오른쪽의 설치 아이콘으로도 설치할 수 있습니다."};
+}
+const ish=document.createElement("div");ish.className="bd";document.body.appendChild(ish);
+function openInstall(){
+ const g=installGuide();
+ ish.innerHTML=`<div class="modal sm" role="dialog" aria-modal="true" aria-label="${esc(g.t)}">
+  <div class="mh"><h2>${esc(g.t)}</h2><button class="x" data-close aria-label="닫기">&times;</button></div>
+  <p class="ilead">${esc(g.lead)}</p>
+  <ol class="steps">${g.steps.map(x=>`<li><span>${x}</span></li>`).join("")}</ol>
+  ${g.note?`<div class="inote">${g.note}</div>`:""}
+  <div class="acts">${g.acts||""}<button class="btn" data-close>닫기</button></div></div>`;
+ ish.classList.add("on");document.body.style.overflow="hidden";
+}
+function closeInstall(){if(!ish.classList.contains("on"))return;ish.classList.remove("on");document.body.style.overflow=""}
+ish.addEventListener("click",e=>{
+ if(e.target===ish||e.target.closest("[data-close]"))return closeInstall();
+ const c=e.target.closest("[data-copyurl]");
+ if(c){navigator.clipboard?.writeText(location.origin+location.pathname).then(()=>{c.textContent="복사됨"},()=>{c.textContent="복사 실패"});
+  setTimeout(()=>c.textContent="주소 복사",1500)}
+});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeInstall()});
+matchMedia("(display-mode: standalone)").addEventListener?.("change",showInstallBtn);
+showInstallBtn();
+
+/* 새 버전 안내 + 오프라인 안내 */
+function showUpdate(){
+ if($(".upd"))return;
+ const u=document.createElement("div");u.className="upd";u.setAttribute("role","status");
+ u.innerHTML=`<span>새 버전이 있습니다</span><button id="updGo">새로고침</button><button class="x2" aria-label="닫기">✕</button>`;
+ document.body.appendChild(u);
+ u.querySelector("#updGo").onclick=()=>location.reload();
+ u.querySelector(".x2").onclick=()=>u.remove();
+}
+if("serviceWorker" in navigator&&/^https?:$/.test(location.protocol)){
+ navigator.serviceWorker.addEventListener("message",e=>{if(e.data&&e.data.type==="html-updated")showUpdate()});
+ addEventListener("load",()=>{
+  navigator.serviceWorker.register("./sw.js",{updateViaCache:"none"}).catch(()=>{});
+  navigator.serviceWorker.ready.then(r=>{r.active&&r.active.postMessage({type:"ask"})});
+ });
+}
+addEventListener("offline",()=>banner("오프라인입니다 — 마지막으로 받은 공고로 계속 볼 수 있습니다. 상세·첨부는 연결 후 열립니다."));
+addEventListener("online",()=>{banner("다시 연결되었습니다.");
+ if(CFG.worker&&CFG.auto&&(!CFG.lastSync||Date.now()-Date.parse(CFG.lastSync)>=864e5))sync(false)});
 </script>
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"4edd5f8ec12a48cfa682ab8261b80a79","spa":2}' crossorigin="anonymous"></script>
 </body>
