@@ -768,13 +768,15 @@ const INAPP=[["KAKAOTALK","카카오톡"],["NAVER\\(inapp","네이버 앱"],["Da
 const STANDALONE=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
 let DEFER=null;
 const ib=$("#bInstall");
-function showInstallBtn(){ib.hidden=STANDALONE()||!(DEFER||IOS||ANDROID||INAPP||MAC_SAFARI)}
+/* 버튼은 앱으로 열었을 때만 숨김 — PC Chrome은 페이지를 클릭하고 30초쯤 지나야 설치 신호(beforeinstallprompt)를 보내고,
+   웨일·파이어폭스 등은 보내지 않으므로 신호가 없어도 버튼을 보여 주고 안내 화면으로 대신합니다 */
+function showInstallBtn(){ib.hidden=STANDALONE()}
 addEventListener("beforeinstallprompt",e=>{e.preventDefault();DEFER=e;showInstallBtn()});
 addEventListener("appinstalled",()=>{DEFER=null;ib.hidden=true;closeInstall();
  banner("앱으로 설치했습니다. 홈 화면(바탕화면)의 '기업마당 공고' 아이콘으로 열 수 있습니다.")});
 ib.onclick=async()=>{
  if(DEFER&&!INAPP){const d=DEFER;DEFER=null;d.prompt();
-  const r=await d.userChoice.catch(()=>null);if(!r||r.outcome!=="accepted")showInstallBtn();return}
+  const r=await d.userChoice.catch(()=>null);if(r&&r.outcome==="accepted")ib.hidden=true;return}
  openInstall();
 };
 function installGuide(){
@@ -799,6 +801,19 @@ function installGuide(){
  }
  if(MAC_SAFARI)return {t:"Mac Dock에 추가",lead:"Safari 창과 따로 열리는 앱이 됩니다. (macOS Sonoma 이상)",
   steps:["메뉴 막대에서 <b>파일 → Dock에 추가…</b>를 누릅니다.","<b>'추가'</b>를 누르면 Dock과 응용 프로그램 폴더에 앱이 생깁니다."]};
+ if(!ANDROID&&!/Mobile/i.test(UA)){
+  const lead="바탕화면·작업 표시줄 아이콘으로 브라우저와 따로 열리고, 인터넷이 끊겨도 마지막으로 받은 공고를 볼 수 있습니다.";
+  const note="설치 아이콘이나 메뉴 항목이 보이지 않으면 페이지를 한 번 클릭하고 30초쯤 지난 뒤 다시 눌러 보세요. 그래도 없으면 이미 설치되어 있을 수 있습니다 — 바탕화면·시작 메뉴에서 '기업마당 공고'를 찾아보세요.";
+  if(/Firefox\//.test(UA))return {t:"이 브라우저는 앱 설치를 지원하지 않습니다",
+   lead:"Firefox는 웹앱 설치 기능이 없습니다. Chrome이나 Edge에서 이 주소를 열고 설치하세요.",
+   steps:["<b>주소 복사</b>를 누릅니다.","Chrome 또는 Edge 주소창에 붙여 넣어 엽니다.","머리말의 <b>📲 앱 설치</b>를 누릅니다."],acts:copy};
+  if(/Edg\//.test(UA))return {t:"PC에 앱으로 설치 (Edge)",lead,
+   steps:["주소창 오른쪽의 <b>앱 설치 아이콘</b>(네모 안의 +)을 누릅니다.","아이콘이 없으면 오른쪽 위 <b>···</b> 메뉴 → <b>앱</b> → <b>이 사이트를 앱으로 설치</b>를 누릅니다.","<b>'설치'</b>를 누르면 시작 메뉴와 바탕화면에 '기업마당 공고'가 생깁니다."],note};
+  if(/Whale\//.test(UA))return {t:"PC에 앱으로 설치 (웨일)",lead,
+   steps:["주소창 오른쪽의 <b>설치 아이콘</b>을 누릅니다.","아이콘이 없으면 오른쪽 위 <b>⋯</b> 메뉴에서 <b>'앱 설치'</b> 항목을 찾아 누릅니다.","웨일에서 메뉴가 보이지 않으면 Chrome이나 Edge에서 여는 편이 확실합니다."],note,acts:copy};
+  return {t:"PC에 앱으로 설치 (Chrome)",lead,
+   steps:["주소창 오른쪽의 <b>설치 아이콘</b>(모니터 모양에 아래 화살표)을 누릅니다.","아이콘이 없으면 오른쪽 위 <b>⋮</b> 메뉴 → <b>전송, 저장 및 공유</b> → <b>페이지를 앱으로 설치</b>를 누릅니다. (버전에 따라 메뉴에 바로 '설치' 항목이 있습니다)","<b>'설치'</b>를 누르면 바탕화면·시작 메뉴에 '기업마당 공고'가 생깁니다."],note};
+ }
  return {t:"앱으로 설치",lead:"홈 화면(바탕화면) 아이콘으로 바로 열리고, 인터넷이 끊겨도 마지막으로 받은 공고를 볼 수 있습니다.",
   steps:["브라우저 메뉴 <b>⋮</b> 또는 <b>≡</b>를 엽니다. (삼성 인터넷은 화면 아래)","<b>'앱 설치'</b> 또는 <b>'홈 화면에 추가'</b>를 누릅니다.","<b>'설치'</b>를 누르면 '기업마당 공고' 아이콘이 생깁니다."],
   note:"PC의 Chrome·Edge에서는 주소창 오른쪽의 설치 아이콘으로도 설치할 수 있습니다."};
